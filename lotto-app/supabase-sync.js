@@ -81,10 +81,12 @@
   }
 
   let winningStoresLoading = null;
-  window.loadWinningStores = async function () {
+  window.loadWinningStores = async function (forceRefresh = false) {
+    // 홈의 업데이트 버튼에서는 이전 조회 결과를 무시하고 다시 불러옵니다.
+    if (forceRefresh) winningStoresLoading = null;
     if (winningStoresLoading) return winningStoresLoading;
     winningStoresLoading = (async () => {
-      const cached = cacheRead("winning-stores-v1", 24 * 60 * 60 * 1000);
+      const cached = forceRefresh ? null : cacheRead("winning-stores-v1", 24 * 60 * 60 * 1000);
       if (cached) applyWinningStores(cached);
       try {
         const rows = await getAllRows("winning_stores", "round,rank,name,address,combination", "round.asc");
@@ -148,6 +150,7 @@
   /* 무거운 데이터는 사용자가 해당 화면을 열었을 때 시작합니다. */
   document.addEventListener("click", (event) => {
     if (event.target.closest('.nav[data-view="stores"]')) window.loadWinningStores();
+    if (event.target.closest("#refresh")) window.loadWinningStores(true);
     if (event.target.closest("#nearbyOpen, #nearbyLocate, #nearbyRefresh")) window.loadNearbyRetailers();
   }, true);
 
