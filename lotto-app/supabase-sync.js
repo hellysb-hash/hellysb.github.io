@@ -154,6 +154,68 @@
     if (event.target.closest("#nearbyOpen, #nearbyLocate, #nearbyRefresh")) window.loadNearbyRetailers();
   }, true);
 
+  /* 최신 회차는 한 원본의 일시 지연에도 멈추지 않도록 두 주소를 순서대로 확인합니다. */
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest("#refresh");
+    if (!button) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (button.disabled) return;
+
+    button.disabled = true;
+    button.textContent = "업데이트 중…";
+    try {
+      const sources = [
+        "https://smok95.github.io/lotto/results/latest.json",
+        "https://raw.githubusercontent.com/smok95/lotto/main/results/latest.json"
+      ];
+      let sourceData;
+      let lastError;
+      for (const source of sources) {
+        try {
+          const response = await fetch(`${source}?t=${Date.now()}`, { cache: "no-store" });
+          if (!response.ok) throw new Error(`latest: ${response.status}`);
+          const data = await response.json();
+          if (!Number.isFinite(Number(data.draw_no)) || !Array.isArray(data.numbers) || data.numbers.length !== 6) throw new Error("invalid latest data");
+          sourceData = data;
+          break;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      if (!sourceData) throw lastError || new Error("latest unavailable");
+      const knownLatestRound = Math.max(...draws.map((draw) => Number(draw.회차) || 0));
+      // 외부 원본이 한 회차 늦게 갱신된 경우, 화면의 더 최신 결과를 과거 결과로 덮어쓰지 않습니다.
+      if (Number(sourceData.draw_no) < knownLatestRound) {
+        toast(`제 ${knownLatestRound}회 최신 정보입니다.`);
+        return;
+      }
+      const latest = {
+        회차: String(sourceData.draw_no), 추첨일: String(sourceData.date || "").slice(0, 10),
+        보너스: String(sourceData.bonus_no), 총판매액: String(sourceData.total_sales_amount || "")
+      };
+      sourceData.numbers.forEach((number, index) => { latest[`번호${index + 1}`] = String(number); });
+      (sourceData.divisions || []).forEach((division, index) => {
+        const rank = index + 1;
+        latest[`${rank}등당첨자수`] = String(division.winners || "");
+        latest[`${rank}등1인당당첨금`] = String(division.prize || "");
+      });
+      localStorage.setItem("lucky645-latest-draw", JSON.stringify(latest));
+      const index = draws.findIndex((draw) => String(draw.회차) === latest.회차);
+      if (index < 0) draws.push(latest); else draws[index] = latest;
+      draws.sort((a, b) => Number(a.회차) - Number(b.회차));
+      home();
+      if (document.querySelector(".view.active")?.id === "history") document.getElementById("search")?.dispatchEvent(new Event("input"));
+      window.loadWinningStores(true);
+      toast(`제 ${latest.회차}회 최신 정보입니다.`);
+    } catch (_) {
+      toast("최신 당첨번호를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      button.disabled = false;
+      button.textContent = "↻ 업데이트";
+    }
+  }, true);
+
   /* 역대 회차 카드 1천여 개는 홈에서 DOM에 남겨 두지 않습니다. */
   setTimeout(() => {
     const list = document.getElementById("historyList");

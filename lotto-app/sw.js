@@ -1,4 +1,4 @@
-const CACHE_NAME = "lucky-645-v49";
+const CACHE_NAME = "lucky-645-v50";
 const APP_FILES = [
   "./",
   "./index.html",
